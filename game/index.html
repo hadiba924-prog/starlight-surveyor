@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starlight Surveyor — Chart the Veil Reach</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #02040a; color: #e8edf2; font-family: "Courier New", monospace; }
+  #wrap { width: 1280px; margin: 0 auto; position: relative; }
+  #game { display: block; width: 1280px; height: 720px; background: #050914; cursor: crosshair; }
+  /* Top bar: the resource figures the mission turns on. */
+  #topbar {
+    position: absolute; top: 0; left: 0; width: 1280px; height: 44px;
+    display: flex; align-items: center; gap: 18px; padding: 0 14px;
+    background: rgba(5, 9, 20, 0.82); border-bottom: 1px solid #26314d;
+    font-size: 15px; font-weight: bold; letter-spacing: 0.5px; z-index: 5;
+  }
+  #topbar .title { color: #7ef9d2; }
+  .bar { width: 150px; height: 12px; background: #1b2a4a; border: 1px solid #3a4a6b; }
+  .bar > div { height: 100%; background: #3ddc84; }
+  .bar > div.low { background: #ff5d3b; }
+  #fuel-text, #hull-text { font-size: 12px; }
+  #clock-text.low { color: #ff5d3b; }
+  #samples-text { color: #ffd166; }
+  #atlas-text { color: #7ef9d2; }
+  /* Minimap star chart, top-left under the bar. */
+  #minimap {
+    position: absolute; top: 54px; left: 10px; width: 220px; height: 150px;
+    border: 1px solid #3a4a6b; background: rgba(5, 9, 20, 0.7); z-index: 5;
+  }
+  #map-label {
+    position: absolute; top: 54px; left: 10px; z-index: 6; font-size: 11px;
+    color: #7ef9d2; padding: 2px 6px; background: rgba(5, 9, 20, 0.7);
+  }
+  /* Discovery log, right side. */
+  #log-panel {
+    position: absolute; top: 54px; right: 10px; width: 320px; max-height: 400px;
+    background: rgba(5, 9, 20, 0.78); border: 1px solid #3a4a6b; z-index: 5;
+    padding: 8px 10px; overflow: hidden;
+  }
+  #log-panel h3 { color: #7ef9d2; font-size: 12px; letter-spacing: 2px; margin-bottom: 6px; }
+  #log-list { font-size: 12px; line-height: 1.5; }
+  .log-line { margin-bottom: 4px; }
+  .log-time { color: #ffd166; }
+  /* Bottom hint bar. */
+  #hint {
+    position: absolute; bottom: 0; left: 0; width: 1280px; height: 28px;
+    background: rgba(5, 9, 20, 0.82); border-top: 1px solid #26314d;
+    font-size: 12px; color: #9fb2d8; padding: 6px 14px; z-index: 5;
+  }
+  /* Overlays: title, shop, pause, mission report. */
+  .overlay {
+    position: absolute; top: 44px; left: 0; width: 1280px; height: 648px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(2, 4, 10, 0.78); z-index: 10; text-align: center; padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .overlay h1 { font-size: 54px; letter-spacing: 6px; color: #7ef9d2; text-shadow: 0 0 24px rgba(126, 249, 210, 0.5); }
+  .overlay h2 { font-size: 36px; letter-spacing: 4px; color: #7ef9d2; }
+  .overlay .sub { font-size: 17px; color: #ffd166; margin: 14px 0 8px; }
+  .overlay p { font-size: 15px; line-height: 1.7; max-width: 720px; margin: 6px 0; }
+  .overlay .keys { font-size: 13px; color: #9fb2d8; margin-top: 18px; line-height: 1.9; }
+  .overlay .cta { margin-top: 22px; font-size: 18px; color: #ffffff; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+  .shop-btn {
+    display: block; width: 520px; margin: 8px auto; padding: 12px 16px;
+    background: #12203a; color: #e8edf2; border: 1px solid #3a4a6b;
+    font-family: inherit; font-size: 14px; cursor: pointer; text-align: left;
+  }
+  .shop-btn:hover:not(:disabled) { background: #1b2a4a; border-color: #7ef9d2; }
+  .shop-btn:disabled { opacity: 0.45; cursor: default; }
+  .report-rank { font-size: 26px !important; color: #ffd166 !important; letter-spacing: 3px; }
+  .report-found { font-size: 13px !important; color: #9fb2d8 !important; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div id="topbar">
+    <span class="title">STARLIGHT SURVEYOR</span>
+    <div class="bar"><div id="fuel-fill" style="width:100%"></div></div>
+    <span id="fuel-text">FUEL 100 / 100</span>
+    <span id="clock-text">TIME 12:00</span>
+    <span id="samples-text">SAMPLES ◈ 0</span>
+    <span id="atlas-text">ATLAS 0 / 12</span>
+    <div class="bar"><div id="hull-fill" style="width:100%"></div></div>
+    <span id="hull-text">HULL 100%</span>
+  </div>
+
+  <div id="map-label">★ VEIL REACH CHART</div>
+  <canvas id="minimap" width="220" height="150"></canvas>
+
+  <div id="log-panel">
+    <h3>▸ DISCOVERY LOG</h3>
+    <div id="log-list"></div>
+  </div>
+
+  <div id="hint">WASD / arrows: thrust · SHIFT: brake · SPACE: scan · E: dock at Beacon · Click: set course · P: pause · M: mute</div>
+
+  <div id="overlay-title" class="overlay">
+    <h1>STARLIGHT SURVEYOR</h1>
+    <p class="sub">Chart the Veil Reach — a survey ship, twelve wonders, one tank of fuel.</p>
+    <p>You are the survey pilot of the KESTREL. Fly between seven worlds and five
+    anomalies, slow down close to each wonder to survey it, and fill the Atlas
+    before the 12-minute mission clock runs out. Fuel is the question — the route
+    is the answer. Scoop hydrogen at the gas giant The Maw, trickle-charge near
+    the sun Auralis, and spend samples on upgrades at Beacon Station.</p>
+    <p class="keys">WASD / ARROWS — thrust &nbsp;·&nbsp; SHIFT — brake &nbsp;·&nbsp; SPACE — scan for hidden wonders<br>
+    CLICK the chart — set a course (autopilot flies it) &nbsp;·&nbsp; E — dock at Beacon<br>
+    P — pause &nbsp;·&nbsp; M — mute &nbsp;·&nbsp; R — fly again after the mission ends</p>
+    <p class="cta">— CLICK OR PRESS SPACE TO LAUNCH —</p>
+  </div>
+
+  <div id="overlay-shop" class="overlay hidden">
+    <h2>BEACON STATION — OUTFITTER</h2>
+    <p>Tanks refilled. Spend samples on upgrades before you fly on.</p>
+    <div id="shop-list"></div>
+    <p class="keys">Press E to undock and keep flying.</p>
+  </div>
+
+  <div id="overlay-pause" class="overlay hidden">
+    <h2>PAUSED</h2>
+    <p>The Kestrel holds position. The Veil waits.</p>
+    <p class="cta">— PRESS P TO RESUME —</p>
+  </div>
+
+  <div id="overlay-over" class="overlay hidden">
+    <div id="report-body"></div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
